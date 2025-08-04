@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Malla Curricular Medicina UBA</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #ffe6f0;
+    margin: 0;
+    padding: 0 10px 50px;
+    color: #4a2c40;
+  }
+  header {
+    text-align: center;
+    padding: 20px 0;
+    background: #f8c1d7;
+    color: #53003a;
+    box-shadow: 0 2px 5px rgba(83,0,58,0.3);
+  }
+  header h1 {
+    margin: 0;
+    font-weight: 700;
+  }
+  #controls {
+    margin: 15px 0 30px;
+    text-align: center;
+  }
+  #search {
+    padding: 7px 12px;
+    font-size: 1rem;
+    border-radius: 8px;
+    border: 2px solid #53003a;
+    width: 240px;
+    max-width: 90%;
+  }
+  button {
+    background: #53003a;
+    color: #ffe6f0;
+    border: none;
+    padding: 10px 18px;
+    margin-left: 10px;
+    font-weight: 600;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.3s ease;
+  }
+  button:hover {
+    background: #70004f;
+  }
+  .curriculum {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 10px;
+  }
+  .year-column {
+    background: #fbd4e0;
+    border-radius: 12px;
+    flex: 0 0 230px;
+    padding: 12px;
+    box-shadow: 0 0 8px #d78aaa;
+    display: flex;
+    flex-direction: column;
+  }
+  .year-column h2 {
+    text-align: center;
+    margin: 0 0 10px 0;
+    font-size: 1.2rem;
+    border-bottom: 2px solid #53003a;
+    padding-bottom: 6px;
+    color: #53003a;
+  }
+  .subject {
+    background: #fff0f6;
+    margin: 6px 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    box-shadow: 0 2px 6px #d796b4;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.3s ease;
+  }
+  .subject.completed {
+    background: #a52e56;
+    color: #ffe6f0;
+    text-decoration: line-through;
+    box-shadow: 0 2px 8px #70004f;
+  }
+  .subject:hover {
+    background: #d988b1;
+  }
+  .no-match {
+    text-align: center;
+    color: #53003a;
+    margin-top: 20px;
+    font-style: italic;
+  }
+  @media (max-width: 600px) {
+    .year-column {
+      flex: 0 0 180px;
+      padding: 8px;
+    }
+    .subject {
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Malla Curricular Medicina UBA</h1>
+</header>
+
+<div id="controls">
+  <input type="text" id="search" placeholder="Buscar materia..." />
+  <button id="resetBtn" title="Reiniciar progreso">Reiniciar</button>
+  <button id="exportPdfBtn" title="Exportar a PDF">Exportar PDF</button>
+</div>
+
+<div id="curriculum" class="curriculum"></div>
+
+<div id="noMatchMsg" class="no-match" style="display:none;">No se encontraron materias</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+  // Datos materias, organizados por años/ciclos según la imagen
+  const subjectsByYear = {
+    "1er Año": [
+      "Biología General y Celular",
+      "Química General y Orgánica",
+      "Introducción a la Medicina",
+      "Anatomía I",
+      "Bioquímica",
+      "Física Aplicada",
+      "Histología",
+      "Embriología",
+      "Sociología Médica"
+    ],
+    "2do Año": [
+      "Anatomía II",
+      "Microbiología",
+      "Fisiología I",
+      "Biofísica",
+      "Parasitología",
+      "Genética",
+      "Farmacología I"
+    ],
+    "3er Año": [
+      "Fisiología II",
+      "Patología General",
+      "Inmunología",
+      "Farmacología II",
+      "Semiología",
+      "Salud Pública"
+    ],
+    "4to Año": [
+      "Anatomía III",
+      "Patología Especial",
+      "Microbiología Clínica",
+      "Medicina Preventiva",
+      "Psiquiatría",
+      "Toxicología"
+    ],
+    "5to Año": [
+      "Medicina Interna",
+      "Cirugía General",
+      "Pediatría",
+      "Ginecología y Obstetricia",
+      "Neurología",
+      "Dermatología"
+    ],
+    "6to Año": [
+      "Medicina Legal",
+      "Medicina Familiar",
+      "Prácticas Clínicas",
+      "Trabajo Final Integrador"
+    ]
+  };
+
+  const curriculumEl = document.getElementById("curriculum");
+  const searchInput = document.getElementById("search");
+  const resetBtn = document.getElementById("resetBtn");
+  const noMatchMsg = document.getElementById("noMatchMsg");
+  const exportPdfBtn = document.getElementById("exportPdfBtn");
+
+  // Guardar y recuperar estado en localStorage
+  const STORAGE_KEY = "malla_medicina_uba_completadas";
+
+  // Cargar completadas del storage
+  let completedSubjects = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+
+  // Función para crear la malla curricular en el DOM
+  function renderCurriculum(filterText = "") {
+    curriculumEl.innerHTML = "";
+    let totalMatches = 0;
+
+    for (const [year, subjects] of Object.entries(subjectsByYear)) {
+      const yearCol = document.createElement("div");
+      yearCol.className = "year-column";
+      const yearTitle = document.createElement("h2");
+      yearTitle.textContent = year;
+      yearCol.appendChild(yearTitle);
+
+      // Filtrar materias si hay texto
+      let filteredSubjects = subjects;
+      if (filterText.trim() !== "") {
+        filteredSubjects = subjects.filter(sub =>
+          sub.toLowerCase().includes(filterText.toLowerCase())
+        );
+      }
+
+      if (filteredSubjects.length === 0) {
+        // Si no hay materias para mostrar, no agregamos columna
+        continue;
+      }
+
+      totalMatches += filteredSubjects.length;
+
+      filteredSubjects.forEach(sub => {
+        const subDiv = document.createElement("div");
+        subDiv.className = "subject";
+        subDiv.textContent = sub;
+
+        // Aplicar clase si está completada
+        if (completedSubjects[sub]) {
+          subDiv.classList.add("completed");
+        }
+
+        // Hacer clickeable para marcar/desmarcar
+        subDiv.addEventListener("click", () => {
+          if (completedSubjects[sub]) {
+            delete completedSubjects[sub];
+            subDiv.classList.remove("completed");
+          } else {
+            completedSubjects[sub] = true;
+            subDiv.classList.add("completed");
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(completedSubjects));
+        });
+
+        yearCol.appendChild(subDiv);
+      });
+
+      curriculumEl.appendChild(yearCol);
+    }
+
+    noMatchMsg.style.display = totalMatches === 0 ? "block" : "none";
+  }
+
+  // Eventos
+  searchInput.addEventListener("input", () => {
+    renderCurriculum(searchInput.value);
+  });
+
+  resetBtn.addEventListener("click", () => {
+    if (confirm("¿Querés reiniciar el progreso y borrar las materias completadas?")) {
+      completedSubjects = {};
+      localStorage.removeItem(STORAGE_KEY);
+      renderCurriculum(searchInput.value);
+    }
+  });
+
+  exportPdfBtn.addEventListener("click", () => {
+    exportToPDF();
+  });
+
+  // Exportar a PDF (básico)
+  function exportToPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+
+    doc.setFontSize(18);
+    doc.setTextColor("#53003a");
+    doc.text("Malla Curricular Medicina UBA", 14, 22);
+
+    let y = 30;
+    const pageHeight = doc.internal.pageSize.height;
+
+    for (const [year, subjects] of Object.entries(subjectsByYear)) {
+      doc.setFontSize(14);
+      doc.setTextColor("#a52e56");
+      doc.text(year, 14, y);
+      y += 8;
+
+      subjects.forEach(sub => {
+        const isCompleted = completedSubjects[sub] ? "[✓] " : "[ ] ";
+        doc.setFontSize(12);
+        doc.setTextColor("#4a2c40");
+        let text = isCompleted + sub;
+
+        // Manejar salto de línea si texto muy largo
+        const splitText = doc.splitTextToSize(text, 180);
+        if (y + (splitText.length * 7) > pageHeight - 20) {
+          doc.addPage();
+          y = 20;
+        }
+        doc.text(splitText, 14, y);
+        y += splitText.length * 7;
+      });
+
+      y += 6;
+      if (y > pageHeight - 30) {
+        doc.addPage();
+        y = 20;
+      }
+    }
+
+    doc.save("malla_medicina_uba.pdf");
+  }
+
+  // Render inicial
+  renderCurriculum();
+</script>
+</body>
+</html>
